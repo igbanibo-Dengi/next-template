@@ -1,7 +1,7 @@
 "use client";
 
 import { useForm } from "react-hook-form";
-import { valibotResolver } from "@hookform/resolvers/valibot";
+import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Form,
   FormControl,
@@ -23,7 +23,7 @@ export const SignInForm = () => {
   const router = useRouter();
 
   const form = useForm<SigninInput>({
-    resolver: valibotResolver(SigninSchema),
+    resolver: zodResolver(SigninSchema),
     defaultValues: { email: "", password: "" },
   });
 

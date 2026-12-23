@@ -1,25 +1,18 @@
-import * as v from "valibot";
+import { z } from "zod";
 
-export const ResetPasswordSchema = v.pipe(
-    v.object({
-        password: v.pipe(
-            v.string("Your password must be a string."),
-            v.nonEmpty("Please enter your password."),
-            v.minLength(6, "Your password must have 6 characters or more."),
-        ),
-        confirmPassword: v.pipe(
-            v.string("Your password must be a string."),
-            v.nonEmpty("Please confirm your password."),
-        ),
-    }),
-    v.forward(
-        v.partialCheck(
-            [["password"], ["confirmPassword"]],
-            (input) => input.password === input.confirmPassword,
-            "The two passwords do not match.",
-        ),
-        ["confirmPassword"],
-    ),
-);
+export const ResetPasswordSchema = z
+    .object({
+        password: z
+            .string()
+            .min(1, "Please enter your password.")
+            .min(6, "Your password must have 6 characters or more."),
+        confirmPassword: z
+            .string()
+            .min(1, "Please confirm your password."),
+    })
+    .refine((data) => data.password === data.confirmPassword, {
+        message: "The two passwords do not match.",
+        path: ["confirmPassword"],
+    });
 
-export type ResetPasswordInput = v.InferInput<typeof ResetPasswordSchema>;
+export type ResetPasswordInput = z.infer<typeof ResetPasswordSchema>;

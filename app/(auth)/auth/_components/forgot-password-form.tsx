@@ -20,7 +20,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { forgotPasswordAction } from "@/lib/actions/auth/forgot-password-action";
 import { ForgotPasswordInput, ForgotPasswordSchema } from "@/validators/forgot-password-validator";
-import { valibotResolver } from "@hookform/resolvers/valibot";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useRouter } from "next/navigation";
@@ -30,7 +30,7 @@ export const ForgotPasswordForm = () => {
     const router = useRouter();
 
     const form = useForm<ForgotPasswordInput>({
-        resolver: valibotResolver(ForgotPasswordSchema),
+        resolver: zodResolver(ForgotPasswordSchema),
         defaultValues: { email: "" },
     });
 
@@ -51,10 +51,8 @@ export const ForgotPasswordForm = () => {
         } else {
             switch (res.statusCode) {
                 case 400:
-                    const nestedErrors = res.error.nested;
-
-                    if (nestedErrors && "email" in nestedErrors) {
-                        setError("email", { message: nestedErrors.email?.[0] });
+                    if (res.error.email?.[0]) {
+                        setError("email", { message: res.error.email[0] });
                     } else {
                         setError("email", { message: "Internal Server Error" });
                     }

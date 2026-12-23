@@ -2,24 +2,28 @@
 
 import { findUserByEmail } from "@/resources/user.queries";
 import { ForgotPasswordSchema } from "@/validators/forgot-password-validator";
-import * as v from "valibot";
+import { z } from "zod";
 import { createVerificationTokenAction } from "../admin/create-verification-token-action";
 import { sendEmail } from "@/lib/workflow";
 import { sendForgotPasswordEmail } from "@/lib/emails/forgotPassword";
-import ratelimit from "@/lib/ratelimit";
+import { checkRateLimit } from "@/lib/ratelimit";
 import { headers } from "next/headers";
 import { getBaseUrl } from "@/lib/base-url";
 
 type Res =
     | { success: true; redirectTo?: string }
-    | { success: false; error: v.FlatErrors<undefined>; statusCode: 400; redirectTo?: string }
+    | { success: false; error: Record<string, string[] | undefined>; statusCode: 400; redirectTo?: string }
     | { success: false; error: string; statusCode: 401 | 429 | 500; redirectTo?: string };
 
 export async function forgotPasswordAction(values: unknown): Promise<Res> {
     const ip = (await headers()).get("x-forwarded-for") || "127.0.0.1";
-    const { success } = await ratelimit.limit(ip);
+    const rateLimit = await checkRateLimit(ip);
 
-    if (!success) {
+    if (rateLimit === "error") {
+        return { success: false, error: "Internal Server Error", statusCode: 500 };
+    }
+
+    if (rateLimit === "limited") {
         return {
             success: false,
             redirectTo: "/too-fast",
@@ -28,14 +32,13 @@ export async function forgotPasswordAction(values: unknown): Promise<Res> {
         };
     }
 
-    const parsedValues = v.safeParse(ForgotPasswordSchema, values);
+    const parsedValues = ForgotPasswordSchema.safeParse(values);
 
     if (!parsedValues.success) {
-        const flatErrors = v.flatten(parsedValues.issues);
-        return { success: false, error: flatErrors, statusCode: 400 };
+        return { success: false, error: z.flattenError(parsedValues.error).fieldErrors, statusCode: 400 };
     }
 
-    const email = parsedValues.output.email;
+    const email = parsedValues.data.email;
 
     try {
         const existingUser = await findUserByEmail(email);

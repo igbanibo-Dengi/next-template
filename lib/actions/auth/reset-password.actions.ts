@@ -3,7 +3,7 @@
 import { users, verificationTokens } from "@/database/drizzle/schema";
 import { findVerificationTokenByToken } from "@/resources/verification-token-queries";
 import { ResetPasswordSchema } from "@/validators/reset-password-validator";
-import * as v from "valibot";
+import { z } from "zod";
 import bcrypt from 'bcrypt'
 // import argon2 from "argon2";
 import db from "@/database/drizzle";
@@ -12,7 +12,7 @@ import { findUserByEmail } from "@/resources/user.queries";
 
 type Res =
     | { success: true }
-    | { success: false; error: v.FlatErrors<undefined>; statusCode: 400 }
+    | { success: false; error: Record<string, string[] | undefined>; statusCode: 400 }
     | { success: false; error: string; statusCode: 401 | 500 };
 
 export async function resetPasswordAction(
@@ -20,14 +20,13 @@ export async function resetPasswordAction(
     token: (typeof verificationTokens.$inferSelect)["token"],
     values: unknown,
 ): Promise<Res> {
-    const parsedValues = v.safeParse(ResetPasswordSchema, values);
+    const parsedValues = ResetPasswordSchema.safeParse(values);
 
     if (!parsedValues.success) {
-        const flatErrors = v.flatten(parsedValues.issues);
-        return { success: false, error: flatErrors, statusCode: 400 };
+        return { success: false, error: z.flattenError(parsedValues.error).fieldErrors, statusCode: 400 };
     }
 
-    const password = parsedValues.output.password;
+    const password = parsedValues.data.password;
 
     const existingToken = await findVerificationTokenByToken(token);
 

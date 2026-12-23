@@ -1,7 +1,6 @@
 import NextAuth from "next-auth";
 import { cache } from "react";
 import Credentials from "next-auth/providers/credentials";
-import * as v from "valibot";
 import bcrypt from "bcrypt";
 import { SigninSchema } from "@/validators/signin-validator";
 import { findUserByEmail } from "./resources/user.queries";
@@ -47,10 +46,10 @@ const nextAuth = NextAuth({
         ...authConfigProviders,
         Credentials({
             async authorize(credentials) {
-                const parsedCredentials = v.safeParse(SigninSchema, credentials);
+                const parsedCredentials = SigninSchema.safeParse(credentials);
 
                 if (parsedCredentials.success) {
-                    const { email, password } = parsedCredentials.output;
+                    const { email, password } = parsedCredentials.data;
 
                     const user = await findUserByEmail(email);
                     if (!user) return null;

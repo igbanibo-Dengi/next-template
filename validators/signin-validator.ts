@@ -1,15 +1,11 @@
-import * as v from "valibot";
+import { z } from "zod";
 
-export const SigninSchema = v.object({
-    email: v.pipe(
-        v.string("Your email must be a string."),
-        v.nonEmpty("Please enter your email."),
-        v.email("Invalid Email Format")
-    ),
-    password: v.pipe(
-        v.string("Your password must be a string."),
-        v.nonEmpty("Please enter your password.")
-    ),
+export const SigninSchema = z.object({
+    email: z
+        .string()
+        .min(1, "Please enter your email.")
+        .pipe(z.email("Invalid Email Format")),
+    password: z.string().min(1, "Please enter your password."),
 });
 
-export type SigninInput = v.InferInput<typeof SigninSchema>;
+export type SigninInput = z.infer<typeof SigninSchema>;

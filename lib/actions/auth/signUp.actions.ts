@@ -1,6 +1,6 @@
 'use server'
 
-import * as v from 'valibot'
+import { z } from 'zod'
 import { SignupSchema } from "@/validators/signup-validator"
 import bcrypt from 'bcrypt'
 import db from '@/database/drizzle'
@@ -10,13 +10,13 @@ import { USER_ROLES } from '@/lib/constants'
 import { findAdminUserEmailAddresses } from '@/resources/admin-user-email-address-queries'
 import { createVerificationTokenAction } from '../admin/create-verification-token-action'
 import { headers } from 'next/headers'
-import ratelimit from '@/lib/ratelimit'
+import { checkRateLimit } from '@/lib/ratelimit'
 import { workflowClient } from '@/lib/workflow'
 import { getBaseUrl } from '@/lib/base-url'
 
 type Res =
     | { success: true, redirectTo?: string }
-    | { success: false; error: v.FlatErrors<undefined>; statusCode: 400, redirectTo?: string }
+    | { success: false; error: Record<string, string[] | undefined>; statusCode: 400, redirectTo?: string }
     | { success: false; error: string; statusCode: 409 | 500, redirectTo?: string }
 
 // Create a fresh verification token and queue the onboarding email workflow.
@@ -42,12 +42,16 @@ const sendVerificationEmail = async (email: string, name: string | undefined) =>
 };
 
 export async function signUpAction(values: unknown): Promise<Res> {
-    const parsedValues = v.safeParse(SignupSchema, values);
+    const parsedValues = SignupSchema.safeParse(values);
 
     const ip = (await headers()).get("x-forwarded-for") || "127.0.0.1";
-    const { success } = await ratelimit.limit(ip);
+    const rateLimit = await checkRateLimit(ip);
 
-    if (!success) {
+    if (rateLimit === "error") {
+        return { success: false, error: "Internal Server Error", statusCode: 500 };
+    }
+
+    if (rateLimit === "limited") {
         return {
             success: false,
             redirectTo: "/too-fast",
@@ -57,9 +61,10 @@ export async function signUpAction(values: unknown): Promise<Res> {
     }
 
     if (!parsedValues.success) {
-        return { success: false, error: v.flatten(parsedValues.issues), statusCode: 400 }
+        return { success: false, error: z.flattenError(parsedValues.error).fieldErrors, statusCode: 400 }
     }
-    const { name, email, password } = parsedValues.output;
+    const { email, password } = parsedValues.data;
+    const name = parsedValues.data.name || undefined;
 
     // Case-insensitive email handling in PostgreSQL with Drizzle
     try {

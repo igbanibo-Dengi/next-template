@@ -16,7 +16,7 @@ import {
     type ResetPasswordInput,
     ResetPasswordSchema,
 } from "@/validators/reset-password-validator";
-import { valibotResolver } from "@hookform/resolvers/valibot";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 
@@ -26,7 +26,7 @@ export const ResetPasswordForm = ({ email, token }: ResetPasswordFormProps) => {
     const router = useRouter();
 
     const form = useForm<ResetPasswordInput>({
-        resolver: valibotResolver(ResetPasswordSchema),
+        resolver: zodResolver(ResetPasswordSchema),
         defaultValues: {
             password: "",
             confirmPassword: "",
@@ -43,11 +43,9 @@ export const ResetPasswordForm = ({ email, token }: ResetPasswordFormProps) => {
         } else {
             switch (res.statusCode) {
                 case 400:
-                    const nestedErrors = res.error.nested;
-
-                    for (const key in nestedErrors) {
+                    for (const key in res.error) {
                         setError(key as keyof ResetPasswordInput, {
-                            message: nestedErrors[key]?.[0],
+                            message: res.error[key]?.[0],
                         });
                     }
                     break;

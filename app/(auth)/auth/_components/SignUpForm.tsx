@@ -2,7 +2,7 @@
 
 import { type SignupInput, SignupSchema } from "@/validators/signup-validator";
 import { useForm } from "react-hook-form";
-import { valibotResolver } from "@hookform/resolvers/valibot";
+import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Form,
   FormControl,
@@ -23,7 +23,7 @@ export const SignupForm = () => {
   const router = useRouter();
 
   const form = useForm<SignupInput>({
-    resolver: valibotResolver(SignupSchema),
+    resolver: zodResolver(SignupSchema),
     defaultValues: { name: "", email: "", password: "", confirmPassword: "" },
   });
 
@@ -43,11 +43,9 @@ export const SignupForm = () => {
     } else {
       switch (res.statusCode) {
         case 400:
-          const nestedErrors = res.error.nested;
-
-          for (const key in nestedErrors) {
+          for (const key in res.error) {
             setError(key as keyof SignupInput, {
-              message: nestedErrors[key]?.[0],
+              message: res.error[key]?.[0],
             });
           }
           break;

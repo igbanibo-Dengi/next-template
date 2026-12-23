@@ -23,7 +23,7 @@ import {
     type UpdateUserInfoInput,
     UpdateUserInfoSchema,
 } from "@/validators/update-user-info-validator";
-import { valibotResolver } from "@hookform/resolvers/valibot";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { PencilIcon } from "lucide-react";
 import { type User } from "next-auth";
 import { useSession } from "next-auth/react";
@@ -41,7 +41,7 @@ export const UpdateUserForm = ({ user }: UpdateUserFormProps) => {
     const { id, name: defaultName } = user;
 
     const form = useForm<UpdateUserInfoInput>({
-        resolver: valibotResolver(UpdateUserInfoSchema),
+        resolver: zodResolver(UpdateUserInfoSchema),
         defaultValues: { id, name: defaultName || "" },
     });
 
@@ -70,11 +70,9 @@ export const UpdateUserForm = ({ user }: UpdateUserFormProps) => {
         } else {
             switch (res.statusCode) {
                 case 400:
-                    const nestedErrors = res.error.nested;
-
-                    for (const key in nestedErrors) {
+                    for (const key in res.error) {
                         setError(key as keyof UpdateUserInfoInput, {
-                            message: nestedErrors[key]?.[0],
+                            message: res.error[key]?.[0],
                         });
                     }
                     break;

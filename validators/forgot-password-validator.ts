@@ -1,11 +1,10 @@
-import * as v from "valibot";
+import { z } from "zod";
 
-export const ForgotPasswordSchema = v.object({
-    email: v.pipe(
-        v.string("Your email must be a string."),
-        v.nonEmpty("Please enter your email."),
-        v.email("The email address is badly formatted."),
-    ),
+export const ForgotPasswordSchema = z.object({
+    email: z
+        .string()
+        .min(1, "Please enter your email.")
+        .pipe(z.email("The email address is badly formatted.")),
 });
 
-export type ForgotPasswordInput = v.InferInput<typeof ForgotPasswordSchema>;
+export type ForgotPasswordInput = z.infer<typeof ForgotPasswordSchema>;

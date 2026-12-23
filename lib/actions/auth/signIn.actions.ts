@@ -1,7 +1,7 @@
 "use server";
 
 import { signIn } from "@/auth";
-import ratelimit from "@/lib/ratelimit";
+import { checkRateLimit } from "@/lib/ratelimit";
 import { AuthError } from "next-auth";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -23,10 +23,18 @@ export async function signInAction(values: unknown): Promise<Res> {
         }
 
         const ip = (await headers()).get("x-forwarded-for") || "127.0.0.1";
-        const { success } = await ratelimit.limit(ip);
+        const rateLimit = await checkRateLimit(ip);
+
+        if (rateLimit === "error") {
+            return {
+                success: false,
+                error: "Internal Server Error",
+                statusCode: 500,
+            };
+        }
 
         // if (!success) return redirect("/too-fast");
-        if (!success) {
+        if (rateLimit === "limited") {
             return {
                 success: false,
                 redirectTo: "/too-fast",

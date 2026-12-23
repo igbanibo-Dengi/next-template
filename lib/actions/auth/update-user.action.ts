@@ -1,6 +1,6 @@
 "use server";
 
-import * as v from "valibot";
+import { z } from "zod";
 import { UpdateUserInfoSchema } from "@/validators/update-user-info-validator";
 import { auth } from "@/auth";
 import { users } from "@/database/drizzle/schema";
@@ -15,18 +15,17 @@ type Res =
             name: (typeof users.$inferSelect)["name"];
         };
     }
-    | { success: false; error: v.FlatErrors<undefined>; statusCode: 400 }
+    | { success: false; error: Record<string, string[] | undefined>; statusCode: 400 }
     | { success: false; error: string; statusCode: 401 | 500 };
 
 export async function updateUserInfoAction(values: unknown): Promise<Res> {
-    const parsedValues = v.safeParse(UpdateUserInfoSchema, values);
+    const parsedValues = UpdateUserInfoSchema.safeParse(values);
 
     if (!parsedValues.success) {
-        const flatErrors = v.flatten(parsedValues.issues);
-        return { success: false, error: flatErrors, statusCode: 400 };
+        return { success: false, error: z.flattenError(parsedValues.error).fieldErrors, statusCode: 400 };
     }
 
-    const { id, name } = parsedValues.output;
+    const { id, name } = parsedValues.data;
 
     const session = await auth();
 
