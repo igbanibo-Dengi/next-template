@@ -46,18 +46,24 @@ export async function forgotPasswordAction(values: unknown): Promise<Res> {
             return { success: true };
         }
 
-        const verificationToken = await createVerificationTokenAction(
-            existingUser.email,
-        );
+        try {
+            const verificationToken = await createVerificationTokenAction(
+                existingUser.email,
+            );
 
-        const token = verificationToken.token;
-        const baseUrl = await getBaseUrl();
+            const token = verificationToken.token;
+            const baseUrl = await getBaseUrl();
 
-        await sendEmail({
-            email,
-            subject: "Reset your password",
-            message: sendForgotPasswordEmail(token, baseUrl),
-        });
+            await sendEmail({
+                email,
+                subject: "Reset your password",
+                message: sendForgotPasswordEmail(token, baseUrl),
+            });
+        } catch (err) {
+            // Return the same success reply as for unknown emails, so the
+            // response does not reveal that the account exists.
+            console.error("Failed to send password reset email", err);
+        }
 
         return { success: true };
     } catch (err) {
