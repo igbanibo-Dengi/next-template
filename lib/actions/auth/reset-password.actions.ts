@@ -7,7 +7,7 @@ import * as v from "valibot";
 import bcrypt from 'bcrypt'
 // import argon2 from "argon2";
 import db from "@/database/drizzle";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { findUserByEmail } from "@/resources/user.queries";
 
 type Res =
@@ -31,7 +31,7 @@ export async function resetPasswordAction(
 
     const existingToken = await findVerificationTokenByToken(token);
 
-    if (!existingToken?.expires) {
+    if (!existingToken) {
         return {
             success: false,
             error: "Token is invalid",
@@ -61,15 +61,31 @@ export async function resetPasswordAction(
     }
 
     try {
-        // const hashedPassword = await argon2.hash(password);
         const hashedPassword = await bcrypt.hash(password, 10);
-        // console.log(hashedPassword);
 
+        // One-time token: consume it before changing the password.
+        const consumedTokens = await db
+            .delete(verificationTokens)
+            .where(
+                and(
+                    eq(verificationTokens.token, token),
+                    eq(verificationTokens.identifier, existingUser.email),
+                ),
+            )
+            .returning({ token: verificationTokens.token });
+
+        if (consumedTokens.length === 0) {
+            return {
+                success: false,
+                error: "Token is invalid",
+                statusCode: 401,
+            };
+        }
 
         await db
             .update(users)
             .set({ password: hashedPassword })
-            .where(eq(users.email, email));
+            .where(eq(users.id, existingUser.id));
 
         return { success: true };
     } catch (err) {

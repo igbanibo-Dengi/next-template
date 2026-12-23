@@ -22,17 +22,24 @@ export const sendEmail = async ({
   subject: string;
   message: string;
 }) => {
+  const from = config.env.resendFromEmail?.trim();
+
+  if (!from) {
+    throw new Error(
+      "RESEND_FROM_EMAIL is not set. Set it to a sender address verified in Resend.",
+    );
+  }
+
   await qstashClient.publishJSON({
     api: {
       name: "email",
       provider: resend({ token: config.env.resendToken }),
     },
     body: {
-      from: "Fullstack template <hello@igbanibodengi.xyz>",
+      from,
       to: [email],
       subject,
       html: message,
     },
-
   });
 };

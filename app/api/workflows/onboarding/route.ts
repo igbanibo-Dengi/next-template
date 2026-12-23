@@ -1,11 +1,11 @@
 import { serve } from "@upstash/workflow/nextjs";
 import db from "@/database/drizzle";
-import { users } from "@/database/drizzle/schema";
+import { lower, users } from "@/database/drizzle/schema";
 import { eq } from "drizzle-orm";
 import { sendEmail } from "@/lib/workflow";
 import { getWelcomeEmailHTML } from "@/lib/emails/WelcomeEmail";
 
-type UserState = "non-active" | "active";
+type UserState = "active" | "non-active" | "deleted";
 
 type InitialData = {
   email: string;
@@ -14,82 +14,71 @@ type InitialData = {
   productionUrl: string;
 };
 
-const ONE_DAY_IN_MS = 24 * 60 * 60 * 1000;
-const THREE_DAYS_IN_MS = 3 * ONE_DAY_IN_MS;
-const THIRTY_DAYS_IN_MS = 30 * ONE_DAY_IN_MS;
+const DAY_IN_SECONDS = 24 * 60 * 60;
+const ACTIVE_WINDOW_IN_MS = 3 * DAY_IN_SECONDS * 1000;
 
+// Active = the user has been seen within the last 3 days.
+// Any longer gap (including more than 30 days) counts as non-active.
 const getUserState = async (email: string): Promise<UserState> => {
   const user = await db
-    .select()
+    .select({ lastActivityDate: users.lastActivityDate })
     .from(users)
-    .where(eq(users.email, email))
+    .where(eq(lower(users.email), email.toLowerCase()))
     .limit(1);
 
-  if (user.length === 0) return "non-active";
+  if (user.length === 0) return "deleted";
 
-  const lastActivityDate = new Date(user[0].lastActivityDate!);
-  const now = new Date();
-  const timeDifference = now.getTime() - lastActivityDate.getTime();
+  const lastActivityDate = user[0].lastActivityDate
+    ? new Date(user[0].lastActivityDate)
+    : new Date(0);
+  const timeDifference = Date.now() - lastActivityDate.getTime();
 
-  if (
-    timeDifference > THREE_DAYS_IN_MS &&
-    timeDifference <= THIRTY_DAYS_IN_MS
-  ) {
-    return "non-active";
-  }
-
-  return "active";
+  return timeDifference <= ACTIVE_WINDOW_IN_MS ? "active" : "non-active";
 };
+
+// Reminders go to non-active users on day 3, day 10 and day 30 after signup.
+// The workflow ends after the last check-in.
+const FOLLOW_UPS = [
+  { step: "check-in-1", waitSeconds: 3 * DAY_IN_SECONDS },
+  { step: "check-in-2", waitSeconds: 7 * DAY_IN_SECONDS },
+  { step: "check-in-3", waitSeconds: 20 * DAY_IN_SECONDS },
+];
 
 export const { POST } = serve<InitialData>(async (context) => {
   const { email, name, token, productionUrl } = context.requestPayload;
-
 
   const verifyEmailData = {
     name,
     token,
     productionUrl,
-  }
+  };
 
   // Welcome Email
   await context.run("new-signup", async () => {
-
-    console.log(`Sending email to ${email} with token ${token}, name ${name}, productionUrl ${productionUrl}`);
-
-
     await sendEmail({
       email,
       subject: "Welcome to Igbanibo's Platform 🎉",
-      message: getWelcomeEmailHTML(verifyEmailData)
+      message: getWelcomeEmailHTML(verifyEmailData),
     });
   });
 
+  for (const { step, waitSeconds } of FOLLOW_UPS) {
+    await context.sleep(`${step}-wait`, waitSeconds);
 
-  await context.sleep("wait-for-3-days", 60 * 60 * 24 * 3);
-
-  while (true) {
-    const state = await context.run("check-user-state", async () => {
+    const state = await context.run(`${step}-check-user-state`, async () => {
       return await getUserState(email);
     });
 
-    if (state === "non-active") {
-      await context.run("send-email-non-active", async () => {
-        await sendEmail({
-          email,
-          subject: "Are you still there?",
-          message: `Hey ${name}, we miss you!`,
-        });
-      });
-    } else if (state === "active") {
-      await context.run("send-email-active", async () => {
-        await sendEmail({
-          email,
-          subject: "Welcome back!",
-          message: `Welcome back ${name}!`,
-        });
-      });
-    }
+    // Stop for deleted users. Active users need no reminder.
+    if (state === "deleted") return;
+    if (state === "active") continue;
 
-    await context.sleep("wait-for-1-month", 60 * 60 * 24 * 30);
+    await context.run(`${step}-send-email-non-active`, async () => {
+      await sendEmail({
+        email,
+        subject: "Are you still there?",
+        message: `Hey ${name}, we miss you!`,
+      });
+    });
   }
 });

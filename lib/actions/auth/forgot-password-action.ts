@@ -6,13 +6,28 @@ import * as v from "valibot";
 import { createVerificationTokenAction } from "../admin/create-verification-token-action";
 import { sendEmail } from "@/lib/workflow";
 import { sendForgotPasswordEmail } from "@/lib/emails/forgotPassword";
+import ratelimit from "@/lib/ratelimit";
+import { headers } from "next/headers";
+import { getBaseUrl } from "@/lib/base-url";
 
 type Res =
-    | { success: true }
-    | { success: false; error: v.FlatErrors<undefined>; statusCode: 400 }
-    | { success: false; error: string; statusCode: 401 | 500 };
+    | { success: true; redirectTo?: string }
+    | { success: false; error: v.FlatErrors<undefined>; statusCode: 400; redirectTo?: string }
+    | { success: false; error: string; statusCode: 401 | 429 | 500; redirectTo?: string };
 
 export async function forgotPasswordAction(values: unknown): Promise<Res> {
+    const ip = (await headers()).get("x-forwarded-for") || "127.0.0.1";
+    const { success } = await ratelimit.limit(ip);
+
+    if (!success) {
+        return {
+            success: false,
+            redirectTo: "/too-fast",
+            error: "Too many requests",
+            statusCode: 429,
+        };
+    }
+
     const parsedValues = v.safeParse(ForgotPasswordSchema, values);
 
     if (!parsedValues.success) {
@@ -25,32 +40,23 @@ export async function forgotPasswordAction(values: unknown): Promise<Res> {
     try {
         const existingUser = await findUserByEmail(email);
 
-        // this is a false positive, to deter malicious users
-        if (!existingUser?.id) return { success: true };
-
-        if (!existingUser.password) {
-            return {
-                success: false,
-                error: "This user was created with OAuth, please sign in with OAuth",
-                statusCode: 401,
-            };
+        // False positive for unknown users and OAuth-only accounts: do not
+        // reveal that the email exists or how the account was created.
+        if (!existingUser?.id || !existingUser.password) {
+            return { success: true };
         }
 
         const verificationToken = await createVerificationTokenAction(
             existingUser.email,
         );
 
-        // await sendForgotPasswordEmail({
-        //     email: existingUser.email,
-        //     token: verificationToken.token,
-        // });
-
         const token = verificationToken.token;
+        const baseUrl = await getBaseUrl();
 
         await sendEmail({
             email,
-            subject: "Welcome to Igbanibo's Platform 🎉",
-            message: sendForgotPasswordEmail(token),
+            subject: "Reset your password",
+            message: sendForgotPasswordEmail(token, baseUrl),
         });
 
         return { success: true };

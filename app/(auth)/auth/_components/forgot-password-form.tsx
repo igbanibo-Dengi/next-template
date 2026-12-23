@@ -23,9 +23,11 @@ import { ForgotPasswordInput, ForgotPasswordSchema } from "@/validators/forgot-p
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
+import { useRouter } from "next/navigation";
 
 export const ForgotPasswordForm = () => {
     const [success, setSuccess] = useState("");
+    const router = useRouter();
 
     const form = useForm<ForgotPasswordInput>({
         resolver: valibotResolver(ForgotPasswordSchema),
@@ -38,6 +40,11 @@ export const ForgotPasswordForm = () => {
         setSuccess("");
 
         const res = await forgotPasswordAction(values);
+
+        if (res.redirectTo) {
+            router.push(res.redirectTo);
+            return;
+        }
 
         if (res.success) {
             setSuccess("Password reset email sent.");

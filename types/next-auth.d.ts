@@ -1,28 +1,22 @@
 import type { JWT as DefaultJWT } from "next-auth/jwt"
-import type { User as DefaultUserr } from "next-auth"
-import { users } from "@drizzle/schema"
+import type { User as DefaultUser } from "next-auth"
 
 declare module "next-auth" {
     interface User extends DefaultUser {
-        role: (typeof users.$inferSelect)["role"]
-        emailVerified: (typeof users.$inferSelect)["emailVerified"]
+        role: "user" | "admin"
+        emailVerified: Date | null
     }
 }
 
 declare module "next-auth/jwt" {
-    interface JWT extends DefaultUser {
-        id: (typeof users.$inferSelect)["id"];
-        role: (typeof users.$inferSelect)["role"]
+    interface JWT extends DefaultJWT {
+        id: string
+        role: "user" | "admin"
     }
 }
-
 
 declare module "@auth/core/adapters" {
     interface AdapterUser {
-        role: "user" | "admin";
+        role: "user" | "admin"
     }
-}
-
-export interface ExtendedAdapterUser extends CoreAdapterUser {
-    role: "user" | "admin";
 }

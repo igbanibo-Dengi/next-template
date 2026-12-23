@@ -11,7 +11,7 @@ export async function verifyCredentialsEmailAction(
 ) {
     const verificationToken = await findVerificationTokenByToken(token);
 
-    if (!verificationToken?.expires) return { success: false };
+    if (!verificationToken) return { success: false };
 
     if (new Date(verificationToken.expires) < new Date()) {
         return { success: false };
@@ -29,10 +29,10 @@ export async function verifyCredentialsEmailAction(
             .set({ emailVerified: new Date() })
             .where(eq(users.id, existingUser.id));
 
+        // One-time token: delete it so it cannot be used again.
         await db
-            .update(verificationTokens)
-            .set({ expires: new Date() })
-            .where(eq(verificationTokens.identifier, existingUser.email));
+            .delete(verificationTokens)
+            .where(eq(verificationTokens.token, token));
 
         return { success: true };
     } else {

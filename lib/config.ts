@@ -12,6 +12,7 @@ const config = {
       qstashToken: process.env.QSTASH_TOKEN!,
     },
     resendToken: process.env.RESEND_TOKEN!,
+    resendFromEmail: process.env.RESEND_FROM_EMAIL!,
   },
 };
 

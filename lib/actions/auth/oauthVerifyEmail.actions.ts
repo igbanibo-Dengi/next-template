@@ -1,5 +1,5 @@
-"use server"
-
+// Internal helper. Do not mark this file with "use server": it must not be
+// callable as a public server action.
 import db from "@/database/drizzle"
 import { users } from "@/database/drizzle/schema"
 import { and, eq, isNull } from "drizzle-orm"

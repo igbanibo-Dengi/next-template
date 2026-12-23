@@ -12,20 +12,40 @@ import { createVerificationTokenAction } from '../admin/create-verification-toke
 import { headers } from 'next/headers'
 import ratelimit from '@/lib/ratelimit'
 import { workflowClient } from '@/lib/workflow'
-import config from '@/lib/config'
+import { getBaseUrl } from '@/lib/base-url'
 
 type Res =
     | { success: true, redirectTo?: string }
     | { success: false; error: v.FlatErrors<undefined>; statusCode: 400, redirectTo?: string }
     | { success: false; error: string; statusCode: 409 | 500, redirectTo?: string }
 
+// Create a fresh verification token and queue the onboarding email workflow.
+// Email problems must not fail signup, for example when QStash is not
+// configured or cannot reach localhost.
+const sendVerificationEmail = async (email: string, name: string | undefined) => {
+    const verificationToken = await createVerificationTokenAction(email);
+    const productionUrl = await getBaseUrl();
+
+    try {
+        await workflowClient.trigger({
+            url: `${productionUrl}/api/workflows/onboarding`,
+            body: {
+                email,
+                name: name ?? "",
+                token: verificationToken.token,
+                productionUrl,
+            },
+        });
+    } catch (err) {
+        console.error("Failed to start onboarding workflow", err);
+    }
+};
+
 export async function signUpAction(values: unknown): Promise<Res> {
     const parsedValues = v.safeParse(SignupSchema, values);
 
     const ip = (await headers()).get("x-forwarded-for") || "127.0.0.1";
     const { success } = await ratelimit.limit(ip);
-
-    const productionUrl = config.env.prodApiEndpoint
 
     if (!success) {
         return {
@@ -37,10 +57,7 @@ export async function signUpAction(values: unknown): Promise<Res> {
     }
 
     if (!parsedValues.success) {
-        const flatErors = v.flatten(parsedValues.issues);
-        console.log(flatErors)
-        return { success: false, error: flatErors, statusCode: 400 }
-
+        return { success: false, error: v.flatten(parsedValues.issues), statusCode: 400 }
     }
     const { name, email, password } = parsedValues.output;
 
@@ -54,20 +71,8 @@ export async function signUpAction(values: unknown): Promise<Res> {
 
         if (existingUser?.id) {
             if (!existingUser.emailVerified) {
-                const verificationToken = await createVerificationTokenAction(existingUser.email)
-                console.log('token', verificationToken.token, 'productionUrl', productionUrl);
-
-                // send vefification email
-                await workflowClient.trigger({
-                    url: `${productionUrl}/api/workflows/onboarding`,
-                    body: {
-                        email,
-                        name,
-                        token: verificationToken.token,
-                        productionUrl
-                    },
-                });
-
+                // send verification email
+                await sendVerificationEmail(existingUser.email, name);
 
                 return {
                     success: false,
@@ -104,26 +109,8 @@ export async function signUpAction(values: unknown): Promise<Res> {
             .returning({ id: users.id, email: users.email, emailVerified: users.emailVerified })
             .then((res) => res[0])
 
-        // console.log({ inseredId: newUser.id });
-
-        const verificationToken = await createVerificationTokenAction(newUser.email)
-        console.log('token', verificationToken.token, 'productionUrl', productionUrl);
-
-
-
-        await workflowClient.trigger({
-            url: `${productionUrl}/api/workflows/onboarding`,
-            body: {
-                email,
-                name,
-                token: verificationToken.token,
-                productionUrl
-            },
-        });
-
-
         // send verification email
-
+        await sendVerificationEmail(newUser.email, name);
 
         return { success: true }
 

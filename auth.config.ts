@@ -63,11 +63,9 @@ export const authConfig = {
             return true
 
         },
-        async jwt({ token, user, trigger, session }) {
-
-            if (trigger === "update") {
-                return { ...token, ...session.user }
-            }
+        // Middleware uses this basic version, so it does not touch the database.
+        // auth.ts overrides jwt to refresh the role from the database.
+        async jwt({ token, user }) {
             if (user?.id) { // User is available during sign-in
                 token.id = user.id
             }
@@ -112,12 +110,11 @@ export const authConfig = {
         Google({
             clientId: process.env.GOOGLE_CLIENT_ID,
             clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-            allowDangerousEmailAccountLinking: true   // default state is false. (error handling for false case is taken care of)
+            // Email account linking stays off (safe default).
         }),
         Github({
             clientId: process.env.GITHUB_CLIENT_ID,
             clientSecret: process.env.GITHUB_CLIENT_SECRET,
-            allowDangerousEmailAccountLinking: true   // default state is false. (error handling for false case is taken care of)
         })
     ],
 } satisfies NextAuthConfig;

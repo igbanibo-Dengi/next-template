@@ -1,15 +1,22 @@
-"use server";
-
 import db from "@/database/drizzle";
 import { verificationTokens } from "@/database/drizzle/schema";
 import { VERIFICATION_TOKEN_EXP_MIN } from "@/lib/constants";
+import { eq } from "drizzle-orm";
 
+// Internal helper. Do not mark this file with "use server": that would
+// expose token creation to any client that can call server actions.
 export async function createVerificationTokenAction(
     identifier: (typeof verificationTokens.$inferSelect)["identifier"],
 ) {
     const expires = new Date(Date.now() + VERIFICATION_TOKEN_EXP_MIN * 60 * 1000);
 
-    const token = Math.random().toString(36).substring(2);
+    // Cryptographically secure, unpredictable token.
+    const token = crypto.randomUUID();
+
+    // Remove old tokens for this identifier so only one token is valid.
+    await db
+        .delete(verificationTokens)
+        .where(eq(verificationTokens.identifier, identifier));
 
     const newVerificationToken = await db
         .insert(verificationTokens)

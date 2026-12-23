@@ -61,5 +61,11 @@
   "overrides": {
     "@types/react": "19.1.1",
     "@types/react-dom": "19.1.2"
+  },
+  "allowScripts": {
+    "bcrypt@5.1.1": true,
+    "sharp@0.34.1": true,
+    "esbuild@0.18.20": true,
+    "esbuild@0.19.12": true
   }
 }
